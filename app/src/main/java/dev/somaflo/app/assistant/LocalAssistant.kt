@@ -11,9 +11,9 @@ class LocalAssistant {
     private var conversation: Conversation? = null
 
     @Synchronized
-    fun loadModel(path: String) {
+    fun loadModel(path: String, cachePath: String) {
         close()
-        val nextEngine = Engine(EngineConfig(modelPath = path))
+        val nextEngine = Engine(EngineConfig(modelPath = path, cacheDir = cachePath))
         try {
             nextEngine.initialize()
             val nextConversation = nextEngine.createConversation(
@@ -26,7 +26,13 @@ class LocalAssistant {
             engine = nextEngine
             conversation = nextConversation
         } catch (error: Exception) {
-            nextEngine.close()
+            if (nextEngine.isInitialized()) {
+                try {
+                    nextEngine.close()
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
             throw error
         }
     }

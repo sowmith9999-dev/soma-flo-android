@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     try {
                         val path = modelPath ?: installBundledModel()
                         preferences.edit().putString(MODEL_PATH_PREF, path).apply()
-                        assistant.loadModel(path)
+                        assistant.loadModel(path, cacheDir.absolutePath)
                         runOnUiThread { modelStatus.value = "Offline model ready" }
                     } catch (error: Exception) {
                         runOnUiThread {
@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 }
                 preferences.edit().putString(MODEL_PATH_PREF, modelFile.absolutePath).apply()
                 try {
-                    assistant.loadModel(modelFile.absolutePath)
+                    assistant.loadModel(modelFile.absolutePath, cacheDir.absolutePath)
                     runOnUiThread { modelStatus.value = "Offline model ready" }
                 } catch (error: Exception) {
                     preferences.edit().remove(MODEL_PATH_PREF).apply()
