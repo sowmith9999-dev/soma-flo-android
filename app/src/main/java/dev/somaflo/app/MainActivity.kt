@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
         keyStore = SecureKeyStore(this)
         organizer = OrganizerStore(this)
         createNotificationChannel()
+        if (hasBundledModel()) {
+            modelStatus.value = "Preparing bundled offline model…"
+        }
 
         setContent {
             val providerState = remember {
@@ -55,16 +58,25 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 val savedPath = preferences.getString(MODEL_PATH_PREF, null)
-                if (savedPath != null && File(savedPath).isFile) {
-                    modelStatus.value = "Loading local model…"
-                    worker.execute {
-                        try {
-                            assistant.loadModel(savedPath)
-                            runOnUiThread { modelStatus.value = "Offline model ready" }
-                        } catch (error: Exception) {
-                            runOnUiThread {
-                                modelStatus.value = "Could not load model: ${error.message ?: "unknown error"}"
-                            }
+                val modelPath = savedPath?.takeIf { File(it).isFile } ?: if (hasBundledModel()) {
+                    null
+                } else {
+                    return@LaunchedEffect
+                }
+                modelStatus.value = if (modelPath == null) {
+                    "Installing bundled offline model…"
+                } else {
+                    "Loading local model…"
+                }
+                worker.execute {
+                    try {
+                        val path = modelPath ?: installBundledModel()
+                        preferences.edit().putString(MODEL_PATH_PREF, path).apply()
+                        assistant.loadModel(path)
+                        runOnUiThread { modelStatus.value = "Offline model ready" }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            modelStatus.value = "Could not load bundled model: ${error.message ?: "unknown error"}"
                         }
                     }
                 }
@@ -137,13 +149,20 @@ class MainActivity : ComponentActivity() {
     private fun importModel(uri: Uri) {
         val modelDirectory = File(filesDir, "models").apply { mkdirs() }
         val modelFile = File(modelDirectory, "somaflo-model.litertlm")
-        try {
-            val input = contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("Could not open the selected model file.")
-            input.use { source -> modelFile.outputStream().use(source::copyTo) }
-            preferences.edit().putString(MODEL_PATH_PREF, modelFile.absolutePath).apply()
-            modelStatus.value = "Loading local model…"
-            worker.execute {
+        modelStatus.value = "Importing local model…"
+        worker.execute {
+            val partialFile = File(modelDirectory, "somaflo-model.litertlm.partial")
+            try {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Could not open the selected model file.")
+                input.use { source -> partialFile.outputStream().use(source::copyTo) }
+                if (modelFile.exists() && !modelFile.delete()) {
+                    throw IllegalStateException("Could not replace the previous model file.")
+                }
+                if (!partialFile.renameTo(modelFile)) {
+                    throw IllegalStateException("Could not finish saving the selected model.")
+                }
+                preferences.edit().putString(MODEL_PATH_PREF, modelFile.absolutePath).apply()
                 try {
                     assistant.loadModel(modelFile.absolutePath)
                     runOnUiThread { modelStatus.value = "Offline model ready" }
@@ -154,15 +173,38 @@ class MainActivity : ComponentActivity() {
                     }
                     modelFile.delete()
                 }
+            } catch (error: Exception) {
+                partialFile.delete()
+                runOnUiThread {
+                    modelStatus.value = "Model import failed: ${error.message ?: "unknown error"}"
+                }
             }
-        } catch (error: Exception) {
-            modelStatus.value = "Model import failed"
-            android.widget.Toast.makeText(
-                this,
-                "Model import failed: ${error.message ?: "unknown error"}",
-                android.widget.Toast.LENGTH_LONG
-            ).show()
         }
+    }
+
+    private fun hasBundledModel(): Boolean =
+        assets.list("")?.contains(BUNDLED_MODEL_ASSET) == true
+
+    private fun installBundledModel(): String {
+        val directory = File(filesDir, "models").apply {
+            check(isDirectory || mkdirs()) { "Could not create private model storage." }
+        }
+        val modelFile = File(directory, "somaflo-model.litertlm")
+        val partialFile = File(directory, "somaflo-model.litertlm.partial")
+        if (!modelFile.isFile || modelFile.length() == 0L) {
+            assets.open(BUNDLED_MODEL_ASSET).use { input ->
+                partialFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (modelFile.exists() && !modelFile.delete()) {
+                partialFile.delete()
+                throw IllegalStateException("Could not replace the local model copy.")
+            }
+            if (!partialFile.renameTo(modelFile)) {
+                partialFile.delete()
+                throw IllegalStateException("Could not finish installing the bundled model.")
+            }
+        }
+        return modelFile.absolutePath
     }
 
     private fun createNotificationChannel() {
@@ -186,5 +228,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val MODEL_PATH_PREF = "model_path"
         const val PROVIDER_PREF = "cloud_provider"
+        const val BUNDLED_MODEL_ASSET = "somaflo-model.litertlm"
     }
 }

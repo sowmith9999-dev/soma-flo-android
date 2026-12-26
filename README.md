@@ -4,7 +4,7 @@ Soma'flo is an offline-first personal assistant. Chat with an imported local mod
 
 ## Current features
 
-- Local chat through LiteRT-LM; model files are imported separately so the APK stays small.
+- Local chat through LiteRT-LM with Gemma 4 E2B bundled in the dedicated APK build.
 - Device-local notes and tasks, with optional Android notifications for task reminders.
 - Optional live research using Tavily Search and a selected OpenAI, Anthropic, or Google Gemini API.
 - API keys encrypted with a key held in Android Keystore.
@@ -18,15 +18,20 @@ Open this project in a recent Android Studio installation with Android SDK 36 an
 gradle --no-daemon :app:assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also builds and uploads it for pushes to `main`.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Push and pull-request checks build an unbundled development APK. To build the installable APK with its model:
+
+1. Accept the [Gemma terms](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) on the Hugging Face account that will download the model.
+2. Create a Hugging Face access token with permission to download that model.
+3. In the repository's **Settings → Secrets and variables → Actions**, add a repository secret named `HF_TOKEN`. Do not commit the token or model file.
+4. In **Actions → Android build → Run workflow**, manually run the workflow on `main`. It downloads the licensed `.litertlm` file for the build, checks that it is present, and uploads the `somaflo-bundled-apk` artifact.
+
+The model is intentionally fetched during CI rather than committed to Git. Only the bundled workflow artifact contains the model; push/PR build artifacts, when produced, are unbundled development APKs.
 
 ## Set up offline chat
 
-1. Obtain a `.litertlm` model that is compatible with the LiteRT-LM Android runtime and your device.
-2. In Soma'flo, choose **Import a .litertlm model** and select the downloaded file.
-3. Wait for the model to load. Once ready, chat works without network access or cloud credentials.
+The bundled APK copies its local Gemma model into private app storage on first launch and loads it for offline chat. The first launch needs enough free space to keep both the installed APK and the private model copy. For an unbundled development build, import a compatible `.litertlm` model from the chat screen.
 
-Local models can be hundreds of megabytes or larger and require sufficient device memory and storage. Soma'flo copies the selected model into its private app storage; removing the app also removes that copy. Model download links and compatibility are not bundled into the initial app.
+This is a large install: the APK contains the full Gemma model, and first launch also copies it into private app storage. Make sure the device has ample free storage and enough memory for the model. Removing the app also removes its private model copy. The Gemma model is subject to its own terms; users should review and accept those terms before installing or using a build containing it.
 
 ## Enable live research
 

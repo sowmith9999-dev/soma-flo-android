@@ -217,7 +217,7 @@ private fun AssistantScreen(
                 Text(modelStatus, color = Muted, fontSize = 13.sp)
                 if (!modelStatus.startsWith("Offline model ready")) {
                     TextButton(onClick = onImportModel) {
-                        Text("Import a .litertlm model")
+                        Text("Import or replace model")
                     }
                 }
             }

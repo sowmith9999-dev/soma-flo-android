@@ -27,11 +27,36 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - name: Download licensed Gemma 4 E2B model for bundled APK
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Add a Hugging Face access token as the repository Actions secret HF_TOKEN. Accept the Gemma model terms for the token account first."
+            exit 1
+          fi
+          mkdir -p app/src/main/assets
+          curl --fail --location --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $HF_TOKEN" \
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm" \
+            --output app/src/main/assets/somaflo-model.litertlm
+          if [ ! -s app/src/main/assets/somaflo-model.litertlm ]; then
+            echo "::error::The model download was empty. Verify HF_TOKEN has access to the accepted Gemma model."
+            exit 1
+          fi
+
       - name: Assemble debug APK
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            gradle --no-daemon --stacktrace -PrequireBundledModel=true :app:assembleDebug
+          else
+            gradle --no-daemon --stacktrace :app:assembleDebug
+          fi
 
       - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: somaflo-debug-apk
+          name: ${{ github.event_name == 'workflow_dispatch' && 'somaflo-bundled-apk' || 'somaflo-unbundled-debug-apk' }}
           path: app/build/outputs/apk/debug/app-debug.apk

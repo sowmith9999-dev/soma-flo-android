@@ -24,12 +24,28 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
+    androidResources {
+        noCompress += "litertlm"
+    }
 }
 
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+val bundledModel = layout.projectDirectory.file("src/main/assets/somaflo-model.litertlm")
+if (providers.gradleProperty("requireBundledModel").orNull == "true") {
+    val verifyBundledModel by tasks.registering {
+        doLast {
+            check(bundledModel.asFile.isFile && bundledModel.asFile.length() > 0L) {
+                "The bundled model is missing. Download the licensed Gemma model before packaging the APK."
+            }
+        }
+    }
+    tasks.named("preBuild").configure {
+        dependsOn(verifyBundledModel)
     }
 }
 
